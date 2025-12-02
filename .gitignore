@@ -1,0 +1,24 @@
+# Gowin EDA build outputs and user files
+hw/impl/
+hw/*.gprj.user
+hw/*.ipc
+hw/*.gao
+
+# Segger Embedded Studio build outputs and session files
+sw/**/Output/
+sw/**/*.emSession
+sw/**/*.jlink
+sw/**/Debug/
+
+# Simulation and host-tool artifacts
+build/
+*.vvp
+*.vcd
+*.fst
+
+# Compiled firmware and intermediate objects
+*.bin
+*.elf
+*.map
+*.o
+*.d
