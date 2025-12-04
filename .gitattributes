@@ -1,0 +1,10 @@
+* text=auto eol=lf
+
+*.bin binary
+*.hex text eol=lf
+*.v text eol=lf
+*.sv text eol=lf
+*.c text eol=lf
+*.h text eol=lf
+*.s text eol=lf
+*.md text eol=lf
