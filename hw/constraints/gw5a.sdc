@@ -1,3 +1,4 @@
+// 50 MHz system clock and 10 MHz JTAG clock for the GW5A-25 reference board.
 //Copyright (C)2014-2024 GOWIN Semiconductor Corporation.
 //All rights reserved.
 //File Title: Timing Constraints file
