@@ -1,126 +1,34 @@
+/*
+ * hello_jlink - UART and RTT demo for the GW5A RISC-V SoC.
+ *
+ * Build with the Segger Embedded Studio project in this directory.  The UART
+ * output is available on the tx_p pin at 115200 8N1; the same message is also
+ * sent to the J-Link RTT terminal.
+ */
 #include <stdio.h>
-#include <stdlib.h>
-#include <stdint.h>
-#include <string.h>
 
-#define NOP() __asm__("ADDI x0,x0,0")
+#include "timer.h"
+#include "uart.h"
 
-void timer_rst(){
-    uint32_t timer_base = 0x80000000;
+int main(void)
+{
+    uint32_t second = 0;
 
-    volatile uint8_t* timer_rst = (volatile uint8_t*) timer_base + 0x04;
+    timer_init(49999u); /* 1 ms tick at 50 MHz */
+    uart_init(434u);    /* 115200 baud at 50 MHz */
 
-    *timer_rst = 1;
-}
+    uart_puts("\r\nGW5A RISC-V SoC\r\n");
 
-void timer_setdiv(uint16_t div){
-    uint32_t timer_base = 0x80000000;
-
-    volatile uint8_t* timer_divl = (volatile uint8_t*) timer_base + 0x06;
-    volatile uint8_t* timer_divh = (volatile uint8_t*) timer_base + 0x07;
-
-    *timer_divl = div&0xFF;
-    *timer_divh = div>>8;
-}
-
-uint32_t timer_read(){
-    uint8_t read_tmp;
-    uint32_t timer_rst = 0;
-    uint32_t timer_base = 0x80000000;
-  
-    volatile uint8_t* timer_snapshot = (volatile uint8_t*) timer_base + 0x05;
-
-    volatile uint8_t* timer_b0 = (volatile uint8_t*) timer_base + 0x00;
-    volatile uint8_t* timer_b1 = (volatile uint8_t*) timer_base + 0x01;
-    volatile uint8_t* timer_b2 = (volatile uint8_t*) timer_base + 0x02;
-    volatile uint8_t* timer_b3 = (volatile uint8_t*) timer_base + 0x03;
-
-
-    *timer_snapshot = 1;
-
-  
-    read_tmp = *timer_b0; NOP(); read_tmp = *timer_b0;
-    timer_rst += read_tmp << 0;
-    read_tmp = *timer_b1; NOP(); read_tmp = *timer_b1;
-    timer_rst += read_tmp << 8;
-    read_tmp = *timer_b2; NOP(); read_tmp = *timer_b2;
-    timer_rst += read_tmp << 16;
-    read_tmp = *timer_b3; NOP(); read_tmp = *timer_b3;
-    timer_rst += read_tmp << 24;
-
-    return timer_rst;
-}
-
-void uart_set_div(uint16_t div){
-    uint32_t uart_base = 0x80000010;
-
-    volatile uint8_t* uart_divl = (volatile uint8_t*) uart_base + 0x00;
-    volatile uint8_t* uart_divh = (volatile uint8_t*) uart_base + 0x01;
-
-    *uart_divl = div&0xFF;
-    *uart_divh = div>>8;
-}
-
-uint8_t uart_get_sta(){
-    uint32_t uart_base = 0x80000010;
-    volatile uint8_t* uart_sta = (volatile uint8_t*) uart_base + 0x03;
-
-    uint8_t r = 0;
-    r = *uart_sta; NOP(); r = *uart_sta; 
-
-    return r != 0;
-}
-
-uint8_t uart_receive(){
-    uint32_t uart_base = 0x80000010;
-    volatile uint8_t* uart_rx = (volatile uint8_t*) uart_base + 0x02;
-    return *uart_rx;
-}
-
-void uart_send(uint8_t data){
-    uint32_t uart_base = 0x80000010;
-    volatile uint8_t* uart_tx = (volatile uint8_t*) uart_base + 0x02;
-    *uart_tx = data;
-}
-
-uint8_t print_buf[64];
-char* print_buf_ptr = (char*)print_buf;
-
-void uart_send_arr(uint8_t* src, uint16_t len){
-  uint32_t uart_base = 0x80000010;
-
-  volatile uint8_t* uart_tx = (volatile uint8_t*) uart_base + 0x02;
-  
-
-  for(int i = 0;i < len;i++){
-    while(uart_get_sta()){}
-    *uart_tx = src[i];
-  }
-}
-
-int main(void) {
-    uint32_t i;
-    uint32_t j;
-    uint8_t received_byte;
-
-    timer_setdiv(49999); // 1ms
-    timer_rst();
-    uart_set_div(50000000 / 115200); // uart_bps 115200
-
-    for (i = 0; 1; i++) {
-        do {
-            j = timer_read();
-        } while (j < i * 1000);
-
-        // Check if data is available to receive
-        if (uart_get_sta()) {
-            received_byte = uart_receive(); // Receive data from UART
-            uart_send(received_byte);      // Send received data back to UART
+    for (;;) {
+        while (timer_snapshot() < second * 1000u) {
+            /* wait for the next whole second */
         }
 
-        sprintf((char*)print_buf, "Up Time: %d s\r\n", i);
-        uart_send_arr(print_buf, strlen((char*)print_buf));
-        sprintf((char*)print_buf, "Hello\r\n", i);
-        uart_send_arr(print_buf, strlen((char*)print_buf));
+        uart_puts("uptime: ");
+        uart_put_u32(second);
+        uart_puts(" s\r\n");
+
+        printf("uptime: %u s\r\n", (unsigned)second);
+        second++;
     }
 }
