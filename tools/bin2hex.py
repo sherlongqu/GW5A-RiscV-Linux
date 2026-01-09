@@ -1,78 +1,166 @@
-import os
+#!/usr/bin/env python3
+"""Convert a raw firmware image into a word-wide hex file for $readmemh.
+
+The VexRiscv block RAM is initialized with ``$readmemh``, which reads one
+32-bit word per line.  A little-endian firmware binary stores the least
+significant byte first, so the bytes of every word have to be reversed before
+the word is printed.  This tool performs that conversion and optionally pads
+short images, changes the word size, or disables the byte swap.
+
+Examples:
+    python3 tools/bin2hex.py firmware.bin
+    python3 tools/bin2hex.py firmware.bin -o hw/rtl/firmware.hex
+    python3 tools/bin2hex.py firmware.bin --word-size 2 --uppercase
+"""
+
+from __future__ import annotations
+
+import argparse
 import sys
-import time
+from pathlib import Path
 
-folder_path = "./"
+__version__ = "1.0.0"
 
-class fileLocator():
+DEFAULT_WORD_SIZE = 4
+DEFAULT_FILL = 0x00
 
-    path = str()
 
-    def __init__(self) -> None:
-        path = os.getcwd()
+def swap_word_endianness(data: bytes, word_size: int = DEFAULT_WORD_SIZE) -> bytes:
+    """Reverse the byte order inside every word.
 
-class logCreacter():
-    def __init__(self):
-        self.log_file = "log.txt"
-        self.log_file_path = os.path.join(os.getcwd(), self.log_file)
+    The last word is padded with zero bytes when the input length is not a
+    multiple of ``word_size``.
+    """
+    if word_size < 1:
+        raise ValueError("word_size must be at least 1")
 
-    def log(self, log_message):
-        with open(self.log_file_path, "a") as f:
-            f.write(time.strftime("%Y-%m-%d %H:%M:%S", time.localtime()) + " " + log_message + "\n")
+    remainder = len(data) % word_size
+    if remainder:
+        data = data + bytes(word_size - remainder)
 
-class convertByteToHex:
+    swapped = bytearray()
+    for offset in range(0, len(data), word_size):
+        swapped.extend(reversed(data[offset:offset + word_size]))
+    return bytes(swapped)
 
-    @staticmethod
-    def swap_endianness(data):
-        swapped_data = bytearray()
-        for i in range(0, len(data), 4):
-            chunk = data[i:i+4]
-            swapped_chunk = chunk[::-1]
-            swapped_data.extend(swapped_chunk)
-        return swapped_data
 
-    def convert_byte_to_hex(self, byte_file, hex_file):
-        with open(byte_file, 'rb') as f_in:
-            with open(hex_file, 'w') as f_out:
-                byte_data = f_in.read()
-                swapped_data = self.swap_endianness(byte_data)
-                hex_data = swapped_data.hex()
+def pad_to_word(data: bytes, word_size: int, fill: int = DEFAULT_FILL) -> bytes:
+    """Pad ``data`` with ``fill`` bytes until its length is word aligned."""
+    if word_size < 1:
+        raise ValueError("word_size must be at least 1")
+    if not 0 <= fill <= 0xFF:
+        raise ValueError("fill must be a byte value")
+    remainder = len(data) % word_size
+    if not remainder:
+        return data
+    return data + bytes([fill]) * (word_size - remainder)
 
-                formatted_hex_data = '\n'.join(hex_data[i:i+8] for i in range(0, len(hex_data), 8))
 
-                f_out.write(formatted_hex_data)
+def format_words(data: bytes, word_size: int, uppercase: bool = False) -> str:
+    """Render ``data`` as one hexadecimal word per line."""
+    if word_size < 1:
+        raise ValueError("word_size must be at least 1")
+    if len(data) % word_size:
+        raise ValueError("data length must be a multiple of word_size")
 
-class UI():
+    lines = []
+    for offset in range(0, len(data), word_size):
+        text = data[offset:offset + word_size].hex()
+        lines.append(text.upper() if uppercase else text)
+    return "".join(line + "\n" for line in lines)
 
-    def cil_ui(self):
-        while(True):
-            file_names = [file 
-                          for file in os.listdir(folder_path)
-                          if os.path.isfile(os.path.join(folder_path, file))]
-            bin_files = [file
-                         for file in file_names
-                         if file.endswith(".bin")]
-            if len(bin_files) == 0:
-                print("No .bin files found in the current directory")
-                byte_file = input("Enter the byte file: ")
-            elif len(bin_files) == 1:
-                byte_file = bin_files[0]
-            else:
-                print("Multiple .bin files found in the current directory")
-                byte_file = input("Enter the byte file: ")
-            
-            file_name = byte_file.split(".")[0]
-            hex_file = file_name + ".hex"
 
-            convertByteToHex().convert_byte_to_hex(byte_file, hex_file)
+def convert(
+    source: Path,
+    destination: Path,
+    *,
+    word_size: int = DEFAULT_WORD_SIZE,
+    swap: bool = True,
+    uppercase: bool = False,
+    fill: int = DEFAULT_FILL,
+) -> int:
+    """Convert ``source`` into ``destination`` and return the byte count."""
+    raw = source.read_bytes()
+    if not raw:
+        raise ValueError(f"{source} is empty")
 
-            print(f"Operate\t:\t{byte_file} -> {hex_file}")
-            print("Status\t:\tSeccess\n")
-            
-            return 0
+    padded = pad_to_word(raw, word_size, fill)
+    if swap:
+        padded = swap_word_endianness(padded, word_size)
 
-def main():
-    UI().cil_ui()
+    destination.write_text(format_words(padded, word_size, uppercase), encoding="ascii")
+    return len(raw)
 
-if __name__ == "__main__": 
-    main()
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        description="Convert a raw RISC-V firmware image into a $readmemh hex file.",
+        formatter_class=argparse.ArgumentDefaultsHelpFormatter,
+    )
+    parser.add_argument("source", type=Path, help="input binary file")
+    parser.add_argument(
+        "-o",
+        "--output",
+        type=Path,
+        help="output hex file (default: input with a .hex suffix)",
+    )
+    parser.add_argument(
+        "--word-size",
+        type=int,
+        default=DEFAULT_WORD_SIZE,
+        help="bytes per memory word",
+    )
+    parser.add_argument(
+        "--no-swap",
+        action="store_true",
+        help="keep the original byte order inside each word",
+    )
+    parser.add_argument(
+        "--uppercase",
+        action="store_true",
+        help="write uppercase hexadecimal digits",
+    )
+    parser.add_argument(
+        "--fill",
+        type=lambda value: int(value, 0),
+        default=DEFAULT_FILL,
+        help="pad byte for an incomplete last word",
+    )
+    parser.add_argument(
+        "--quiet",
+        action="store_true",
+        help="do not print the conversion summary",
+    )
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+
+    source: Path = args.source
+    if not source.is_file():
+        parser.error(f"input file not found: {source}")
+
+    destination: Path = args.output or source.with_suffix(".hex")
+
+    try:
+        byte_count = convert(
+            source,
+            destination,
+            word_size=args.word_size,
+            swap=not args.no_swap,
+            uppercase=args.uppercase,
+            fill=args.fill,
+        )
+    except (OSError, ValueError) as error:
+        parser.error(str(error))
+
+    if not args.quiet:
+        print(f"{source} -> {destination} ({byte_count} bytes, {args.word_size}-byte words)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
