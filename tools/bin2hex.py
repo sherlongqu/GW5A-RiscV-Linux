@@ -78,11 +78,17 @@ def convert(
     swap: bool = True,
     uppercase: bool = False,
     fill: int = DEFAULT_FILL,
+    check_size: bool = False,
 ) -> int:
     """Convert ``source`` into ``destination`` and return the byte count."""
     raw = source.read_bytes()
     if not raw:
         raise ValueError(f"{source} is empty")
+
+    if check_size and len(raw) % word_size:
+        raise ValueError(
+            f"{source} is {len(raw)} bytes, which is not a multiple of {word_size}"
+        )
 
     padded = pad_to_word(raw, word_size, fill)
     if swap:
@@ -127,6 +133,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="pad byte for an incomplete last word",
     )
     parser.add_argument(
+        "--check-size",
+        action="store_true",
+        help="fail instead of padding when the input is not word aligned",
+    )
+    parser.add_argument(
         "--quiet",
         action="store_true",
         help="do not print the conversion summary",
@@ -153,6 +164,7 @@ def main(argv: list[str] | None = None) -> int:
             swap=not args.no_swap,
             uppercase=args.uppercase,
             fill=args.fill,
+            check_size=args.check_size,
         )
     except (OSError, ValueError) as error:
         parser.error(str(error))
