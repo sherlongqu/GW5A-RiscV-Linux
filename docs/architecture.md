@@ -44,3 +44,78 @@ RV32EC keeps the register file and the decode logic small, which leaves room for
 the debug module and for future peripherals. The trade-off is that the code must
 be compiled with `-march=rv32ec -mabi=ilp32e` and that only `x0`-`x15` are
 available.
+
+## Bus and memory
+
+The instruction and data buses share a single-ported block RAM:
+
+- An instruction fetch is accepted while the core is not performing a data
+  access to RAM (`iBus_cmd_ready = !dBus_acc_ram`).
+- When both buses would access RAM in the same cycle, the data bus wins and the
+  instruction response is suppressed for that cycle.
+- Writes use the VexRiscv byte-enable mask; byte, half-word and word stores are
+  supported.
+- RAM reads are registered, matching the one-cycle response expected by the
+  simple bus.
+
+The external byte bus is selected by address bit 31. The low 10 bits of the
+address are driven on `ext_adr`; the byte is written on `ext_do` when `ext_oe`
+is high. Reads are registered in the SoC: the address is held in `r_ext_adr` so
+that a peripheral can keep driving `ext_di` after the access cycle. This is why
+the SDK reads every peripheral byte twice with a `nop` in between.
+
+The bus is intentionally not a full Wishbone/AHB bridge. A real Linux-capable
+design will replace it with a pipelined interconnect and a memory controller.
+
+## Clock and reset
+
+| Domain | Source | Constraint |
+| ------ | ------ | ---------- |
+| `clk` | 50 MHz board oscillator on `E2` | 20 ns period |
+| `jtag_tck` | JTAG probe | 100 ns period |
+
+`sys_rst` is the OR of the external `rst` pin and the core's `ndmreset` output.
+The debug reset (`debug_rst`) is routed to the core's `debugReset` input. The
+timer and the UART are reset by `sys_rst`.
+
+## Peripherals
+
+### Timer
+
+A 32-bit counter with a 16-bit prescaler and a latched snapshot register. The
+snapshot makes the four-byte read coherent while the counter is running. A
+prescaler of 49,999 gives a 1 ms tick with the 50 MHz clock.
+
+### UART
+
+A transmit-only 8N1 UART with a 16-bit baud divisor. The bit period is `divisor`
+clock cycles, so 434 gives 115,207 baud at 50 MHz (0.006 % from 115,200). The
+start bit is asserted in the same cycle as the data write, and the bit timer is
+restarted there so the start bit is always a full bit period.
+
+There is no receiver. A future revision can add an RX path and an interrupt line
+without changing the existing register layout.
+
+## Resource usage
+
+Measured with Gowin EDA V1.9.9 for `GW5A-LV25MG121N`:
+
+| Resource | Used | Available | Utilization |
+| -------- | ---- | --------- | ----------- |
+| LUT | 2,281 | 23,040 | 10 % |
+| FF | 1,497 | 23,040 | 7 % |
+| BRAM | 8 | 56 | 15 % |
+
+Most of the logic is the debug module, not the CPU pipeline. That is deliberate:
+the debug experience matters more than the last few hundred LUTs at this stage.
+
+## Limitations
+
+- No MMU, cache, SDRAM controller or interrupt controller, so Linux cannot run
+  yet.
+- No UART receiver, GPIO or SPI.
+- The external bus is byte-wide and has no handshake, which limits throughput.
+- The firmware is loaded into BRAM at synthesis time; there is no boot ROM or
+  SD-card loader.
+
+These are the natural next steps on the road to a Linux-capable design.
