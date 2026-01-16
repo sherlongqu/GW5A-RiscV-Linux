@@ -54,3 +54,53 @@ Use `--check-size` to fail instead of padding when the input is not word aligned
 and `--uppercase` if your workflow expects uppercase hex.
 
 Re-run synthesis and place & route after updating `hw/rtl/firmware.hex`.
+
+## 4. Connect the UART
+
+| Signal | FPGA pin | Adapter |
+| ------ | -------- | ------- |
+| `tx_p` | `C3` | RXD |
+| GND | any GND | GND |
+
+The UART is 3.3 V, 115200 baud, 8 data bits, no parity, one stop bit. Do not
+connect a 5 V adapter.
+
+## 5. Debug over JTAG
+
+### J-Link
+
+Use the J-Link connector on the board and the Segger Embedded Studio project. The
+RTT terminal shows the same messages as the UART.
+
+### OpenOCD
+
+`vexrv.cfg` configures a 5-bit JTAG instruction register, expected ID
+`0x10002FFF` and a 4 MHz adapter clock:
+
+```bash
+openocd -f vexrv.cfg
+```
+
+In another terminal:
+
+```bash
+riscv-none-elf-gdb sw/hello_jlink/Output/Debug/hello_jlink.elf
+(gdb) target remote :3333
+(gdb) monitor reset halt
+(gdb) load
+(gdb) continue
+```
+
+OpenOCD exposes the RISC-V debug module, so `info registers`, breakpoints and
+single stepping work without any special FPGA support.
+
+## Troubleshooting
+
+| Symptom | Likely cause | Fix |
+| ------- | ------------ | --- |
+| No UART output | bitstream built before `firmware.hex` was updated | rebuild and reprogram |
+| Garbled UART | baud divisor does not match the clock | use 434 for 115200 at 50 MHz |
+| OpenOCD cannot find the tap | wrong pin mapping or JTAG clock too fast | check `gw5a.cst`, lower `adapter speed` |
+| Core halts immediately | `rst` or `debug_rst` held low | check the pull-downs and the board reset |
+| Firmware hangs in `timer_snapshot` | timer not configured | call `timer_init()` first |
+| Synthesis warns about `firmware.hex` | the image is not next to `bram.v` | keep `hw/rtl/firmware.hex` in place |
