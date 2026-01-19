@@ -52,3 +52,32 @@ This exercises the VexRiscv core, the instruction/data bus arbitration, the bloc
 RAM, the external byte bus and the UART in one simulation. It catches integration
 mistakes that the unit testbenches cannot, such as an off-by-one response cycle or
 a wrong byte-lane mask.
+
+## CI
+
+`.github/workflows/ci.yml` runs:
+
+- the Python unit tests on Python 3.11, 3.12 and 3.13;
+- `make check` on Ubuntu with Icarus Verilog installed from apt.
+
+The simulation is deterministic; there are no random seeds or board dependencies.
+
+## What is not covered
+
+- **Synthesis and timing.** Gowin EDA is proprietary and is not run in CI. The
+  checked-in resource numbers come from a local V1.9.9 build.
+- **Pin-level behaviour.** The testbenches use the RTL ports, not the pin
+  constraints.
+- **Segger Embedded Studio builds.** The `.emProject` files are maintained by
+  hand and are not compiled in CI.
+- **The VexRiscv core itself.** `hw/rtl/vexriscv.v` is generated and tested here
+  only as part of the SoC boot test.
+
+## Adding a testbench
+
+1. Add `hw/sim/tb_<name>.v` with a self-checking `initial` block. Print `PASS`
+   and call `$finish` on success; print `FAIL` and call `$fatal(1)` on error.
+2. Add a build rule and a run line to the `sim` target in the `Makefile`.
+3. Keep the testbench free of board-specific paths. If it needs a memory image,
+   pass it as a parameter or run it from a directory that contains the file.
+4. Run `make check` before committing.
