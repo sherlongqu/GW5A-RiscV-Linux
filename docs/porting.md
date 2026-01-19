@@ -52,3 +52,64 @@ For a different frequency:
 
 For example, a 27 MHz clock gives a 1 ms prescaler of 26,999 and a 115200 baud
 divisor of 234 (actual 115,384 baud, +0.16 %).
+
+## 4. Regenerate the core (optional)
+
+`hw/rtl/vexriscv.v` is generated from `scala/GenLAKKA_micro_dbg.scala`. Only
+regenerate it when changing the CPU configuration, for example to add the `M`
+extension or an interrupt controller.
+
+Prerequisites:
+
+- A VexRiscv checkout with its submodules.
+- JDK 11 or newer and sbt.
+
+Steps:
+
+```bash
+export VEXRISCV_DIR=/path/to/VexRiscv
+./scripts/regenerate_core.sh
+```
+
+The script copies the generator into the VexRiscv demo package, runs
+`GenLAKKA_micro_dbg`, and copies the resulting Verilog to `hw/rtl/vexriscv.v`.
+Review the diff and re-run `make lint` and `make sim` before committing.
+
+The current generator sets `rv32e = true`, `compressedGen = true` and
+`withPrivilegedDebug = true`. Adding `M` or `A` support increases the LUT count
+noticeably, which is why the checked-in configuration stays at RV32EC.
+
+## 5. Add a peripheral
+
+The byte bus is easy to extend:
+
+1. Add the module under `hw/rtl/`, with `clk`, `rst`, `adr`, `din`, `dout` and
+   `wr_en` ports, following `timer.v` or `uart_tx.v`.
+2. Decode a free address range in `top.v`:
+
+   ```verilog
+   wire gpio_sel = (ext_adr >= 10'h020) && (ext_adr <= 10'h023);
+   wire gpio_we  = ext_oe && gpio_sel;
+   ```
+
+3. Add the read byte to the `ext_di` multiplexer.
+4. Instantiate the module and connect `ext_adr`, `ext_do`, `ext_oe`.
+5. Add a register description to `docs/memory-map.md`.
+6. Add a self-checking testbench under `hw/sim/` and a `make sim` target.
+
+Keep the byte-bus contract: combinational `dout`, one-cycle read latency, and no
+side effects on read.
+
+## 6. Move to a Linux-capable core
+
+RV32EC cannot run Linux: it lacks the `M` and `A` extensions, a privileged
+architecture with an MMU, and enough memory. A practical path is:
+
+1. Switch the generator to RV32IMA with an MMU and caches.
+2. Replace the simple bus with a pipelined interconnect.
+3. Add an SDRAM or DDR controller and a boot ROM.
+4. Add an interrupt controller and a timer with a CLINT-like interface.
+5. Port a device tree and a minimal Linux configuration.
+
+The current UART and timer register layouts are deliberately simple so they can
+be reused as early-console and clock sources during that transition.
