@@ -9,14 +9,14 @@
 //   0x03        read   {7'b0, busy}
 //
 // The bit period is `divisor` system clock cycles.  With a 50 MHz clock a
-// divisor of 433 gives 115_207 baud, which is within 0.01 % of 115_200 baud.
+// divisor of 434 gives 115_207 baud, which is within 0.01 % of 115_200 baud.
 // The start bit is generated immediately when a byte is written; the counter
 // is restarted at that point so the start bit always has a full bit period.
 // -----------------------------------------------------------------------------
 `default_nettype none
 
 module uart_tx #(
-    parameter [15:0] DEFAULT_DIVISOR = 16'd433
+    parameter [15:0] DEFAULT_DIVISOR = 16'd434
 ) (
     input  wire       clk,
     input  wire       rst,
