@@ -11,7 +11,7 @@ BIN ?= sw/hello_jlink/hello_jlink.bin
 
 all: check
 
-check: test sim
+check: test lint sim
 
 test:
 	$(PYTHON) -m unittest discover -s tools/tests -v
@@ -36,3 +36,12 @@ sim: $(BUILD)/tb_timer.vvp $(BUILD)/tb_uart_tx.vvp $(BUILD)/tb_bram.vvp $(BUILD)
 	cd $(BUILD) && $(VVP) tb_uart_tx.vvp
 	cd $(BUILD) && $(VVP) tb_bram.vvp
 	cd hw/rtl && $(VVP) ../../$(BUILD)/tb_top.vvp
+
+lint:
+	$(IVERILOG) -g2012 -Wall -tnull $(RTL)
+
+hex:
+	$(PYTHON) tools/bin2hex.py $(BIN) -o hw/rtl/firmware.hex
+
+clean:
+	rm -rf $(BUILD) *.vcd hw/*.vcd
