@@ -26,6 +26,9 @@ module bram #(
     integer i;
 
     initial begin
+        for (i = 0; i < WORDS; i = i + 1) begin
+            mem[i] = 32'h0000_0000;
+        end
         if (INIT_FILE != "") begin
             $readmemh(INIT_FILE, mem);
         end
