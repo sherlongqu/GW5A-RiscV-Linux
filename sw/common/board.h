@@ -20,7 +20,10 @@
  */
 static inline uint8_t mmio_read8(uint32_t address)
 {
-    return *(volatile uint8_t *)(uintptr_t)address;
+    volatile uint8_t *reg = (volatile uint8_t *)(uintptr_t)address;
+    (void)*reg;
+    __asm__ volatile ("nop");
+    return *reg;
 }
 
 static inline void mmio_write8(uint32_t address, uint8_t value)
