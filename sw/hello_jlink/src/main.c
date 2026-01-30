@@ -24,11 +24,12 @@ int main(void)
             /* wait for the next whole second */
         }
 
-        uart_puts("uptime: ");
+        uart_puts("Up Time: ");
         uart_put_u32(second);
         uart_puts(" s\r\n");
+        uart_puts("Hello\r\n");
 
-        printf("uptime: %u s\r\n", (unsigned)second);
+        printf("Up Time: %u s\r\n", (unsigned)second);
         second++;
     }
 }
